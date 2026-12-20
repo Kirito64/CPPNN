@@ -1,3 +1,6 @@
 *.o
 *.out
 main
+train_mnist
+data/
+*.net

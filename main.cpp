@@ -32,7 +32,7 @@ int main(){
 	outputs->entries[2][0] = 1; 
 	outputs->entries[3][0] = 0; 
 
-	NN* network= createNetwork(2, 3, 1, 0.4, 1);
+	NN* network= createNetwork(2, 3, 1, 0.4, 1, SIGMOID_OUTPUT);
 	cout<<"training starting"<<endl;
 	for(int j = 0; j<5000; j++){
 		for(int i = 0; i<inputs->rows; i++){
@@ -60,7 +60,5 @@ int main(){
 
 	matrixFree(inputs);
 	matrixFree(outputs);
-	matrixFree(network->hiddenWeights);
-	matrixFree(network->outputWeights);
-	free(network);
+	networkFree(network);
 }

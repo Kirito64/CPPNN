@@ -119,10 +119,10 @@ void matrixRandom(Matrix* m, int n){
 int matrixArgmax(Matrix* m){
 	//expects a MX1 matrix
 
-	double max_score = 0;
+	double max_score = m->entries[0][0];
 	int maxidx = 0;
 
-	for (int i = 0; i<m->rows; i++){
+	for (int i = 1; i<m->rows; i++){
 		if(m->entries[i][0] > max_score){
 			max_score = m->entries[i][0];
 			maxidx = i;

@@ -2,9 +2,9 @@
 #include "Matrix.hpp"
 #include "activations.hpp"
 #include "ops.hpp"
+#include <cstdio>
 #include <cstdlib>
-
-#define MAXCHAR  1000
+#include <iostream>
 
 static Matrix* withBias(NN* net, Matrix* v){
 	Matrix* x = createMatrix(v->rows + net->bias, v->columns);
@@ -17,7 +17,23 @@ static Matrix* withBias(NN* net, Matrix* v){
 	return x;
 }
 
-NN* createNetwork(int input, int hidden, int output, double learningRate, int bias){
+static Matrix* activateOutput(NN* net, Matrix* m){
+	if(net->outputType == SOFTMAX_OUTPUT){
+		return softmax(m);
+	}
+	return apply(sigmoid, m);
+}
+
+static void addOuterProduct(Matrix* weights, double rate, Matrix* delta, Matrix* x){
+	for(int i = 0; i < weights->rows; i++){
+		double step = rate * delta->entries[i][0];
+		for(int j = 0; j < weights->columns; j++){
+			weights->entries[i][j] += step * x->entries[j][0];
+		}
+	}
+}
+
+NN* createNetwork(int input, int hidden, int output, double learningRate, int bias, OutputType outputType){
 	NN* net = (NN*) malloc(sizeof(NN));
 
 	net->bias = bias;
@@ -25,6 +41,7 @@ NN* createNetwork(int input, int hidden, int output, double learningRate, int bi
 	net->hidden = hidden;
 	net->output = output;
 	net->learningRate = learningRate;
+	net->outputType = outputType;
 	Matrix* hidden_layer = createMatrix(hidden, input+bias);
 	Matrix* output_layer = createMatrix(output, hidden+bias);
 	matrixRandom(hidden_layer, hidden);
@@ -42,7 +59,7 @@ void networkTrain(NN* net, Matrix* input, Matrix* output){
 	Matrix* hiddenOutputs = apply(sigmoid, hiddenInputs);
 	Matrix* hiddenWithBias = withBias(net, hiddenOutputs);
 	Matrix* outputInputs = dot(net->outputWeights, hiddenWithBias);
-	Matrix* outputOutputs = apply(sigmoid, outputInputs);
+	Matrix* outputOutputs = activateOutput(net, outputInputs);
 
 	//Errors 
 	Matrix* outputErrors = subtract(output, outputOutputs);
@@ -54,40 +71,26 @@ void networkTrain(NN* net, Matrix* input, Matrix* output){
 	}
 
 	//Backpropagation output layer
-	Matrix* sigmoidprimemat = sigmoidPrime(outputOutputs);
-	Matrix* mul = multiply(outputErrors, sigmoidprimemat);
-	Matrix* transed = transpose(hiddenWithBias);
-	Matrix* dotmat = dot(mul, transed);
-	Matrix* scaledMat = scale(net->learningRate, dotmat);
-	Matrix* addedMat = add(net->outputWeights, scaledMat);
+	Matrix* outputDelta;
+	if(net->outputType == SOFTMAX_OUTPUT){
+		outputDelta = copyMatrix(outputErrors);
+	}
+	else{
+		Matrix* sigmoidprimemat = sigmoidPrime(outputOutputs);
+		outputDelta = multiply(outputErrors, sigmoidprimemat);
+		matrixFree(sigmoidprimemat);
+	}
+	addOuterProduct(net->outputWeights, net->learningRate, outputDelta, hiddenWithBias);
 
-	matrixFree(net->outputWeights);
-	net->outputWeights = addedMat;
-
-	matrixFree(sigmoidprimemat);
-	matrixFree(mul);
-	matrixFree(transed);
-	matrixFree(dotmat);
-	matrixFree(scaledMat);
-
-	//backpropagation hidden layer with
-	sigmoidprimemat = sigmoidPrime(hiddenOutputs);
-	mul = multiply(hiddenErrors, sigmoidprimemat);
-	transed = transpose(x);
-	dotmat = dot(mul, transed);
-	scaledMat = scale(net->learningRate, dotmat);
-	addedMat = add(net->hiddenWeights, scaledMat);
-
-	matrixFree(net->hiddenWeights);
-	net->hiddenWeights = addedMat;
-
-	matrixFree(sigmoidprimemat);
-	matrixFree(mul);
-	matrixFree(transed);
-	matrixFree(dotmat);
-	matrixFree(scaledMat);
+	//backpropagation hidden layer
+	Matrix* sigmoidprimemat = sigmoidPrime(hiddenOutputs);
+	Matrix* hiddenDelta = multiply(hiddenErrors, sigmoidprimemat);
+	addOuterProduct(net->hiddenWeights, net->learningRate, hiddenDelta, x);
 
 	//Free up all the temporary Matrises 
+	matrixFree(outputDelta);
+	matrixFree(sigmoidprimemat);
+	matrixFree(hiddenDelta);
 	matrixFree(x);
 	matrixFree(hiddenInputs);
 	matrixFree(hiddenOutputs);
@@ -107,7 +110,7 @@ Matrix* networkPredict(NN* net, Matrix* input){
 	Matrix* hiddenOutputs = apply(sigmoid, hiddenInputs);
 	Matrix* hiddenWithBias = withBias(net, hiddenOutputs);
 	Matrix* outputInputs = dot(net->outputWeights, hiddenWithBias);
-	Matrix* outputOutputs = apply(sigmoid, outputInputs);
+	Matrix* outputOutputs = activateOutput(net, outputInputs);
 
 	matrixFree(x);
 	matrixFree(hiddenInputs);
@@ -115,4 +118,65 @@ Matrix* networkPredict(NN* net, Matrix* input){
 	matrixFree(hiddenWithBias);
 	matrixFree(outputInputs);
 	return outputOutputs;
+}
+
+static void writeMatrix(FILE* f, Matrix* m){
+	for(int i = 0; i < m->rows; i++){
+		for(int j = 0; j < m->columns; j++){
+			fprintf(f, "%.17g\n", m->entries[i][j]);
+		}
+	}
+}
+
+static bool readMatrix(FILE* f, Matrix* m){
+	for(int i = 0; i < m->rows; i++){
+		for(int j = 0; j < m->columns; j++){
+			if(fscanf(f, "%lf", &m->entries[i][j]) != 1){
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+void networkSave(NN* net, const char* filename){
+	FILE* f = fopen(filename, "w");
+	if(!f){
+		std::cerr << "Could not write " << filename << std::endl;
+		return;
+	}
+	fprintf(f, "%d %d %d %d %d %.17g\n", net->input - net->bias, net->hidden, net->output,
+		net->bias, (int) net->outputType, net->learningRate);
+	writeMatrix(f, net->hiddenWeights);
+	writeMatrix(f, net->outputWeights);
+	fclose(f);
+}
+
+NN* networkLoad(const char* filename){
+	FILE* f = fopen(filename, "r");
+	if(!f){
+		std::cerr << "Could not open " << filename << std::endl;
+		return NULL;
+	}
+	int input, hidden, output, bias, outputType;
+	double learningRate;
+	if(fscanf(f, "%d %d %d %d %d %lf", &input, &hidden, &output, &bias, &outputType, &learningRate) != 6){
+		std::cerr << filename << " is not a saved network" << std::endl;
+		fclose(f);
+		return NULL;
+	}
+	NN* net = createNetwork(input, hidden, output, learningRate, bias, (OutputType) outputType);
+	if(!readMatrix(f, net->hiddenWeights) || !readMatrix(f, net->outputWeights)){
+		std::cerr << filename << " is missing weights" << std::endl;
+		networkFree(net);
+		net = NULL;
+	}
+	fclose(f);
+	return net;
+}
+
+void networkFree(NN* net){
+	matrixFree(net->hiddenWeights);
+	matrixFree(net->outputWeights);
+	free(net);
 }

@@ -1,21 +1,33 @@
-SOURCES = $(wildcard *.cpp)
-HEADERS = $(wildcard *.hpp)
-OBJ = $(SOURCES:.cpp=.o)
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra
+CXXFLAGS = -std=c++17 -O2 -Wall -Wextra
+HEADERS = $(wildcard *.hpp)
+LIB = Matrix.o ops.o nn.o activations.o dataset.o
 
-MAIN = main
+MNIST_URL = https://storage.googleapis.com/cvdf-datasets/mnist
+MNIST_FILES = train-images-idx3-ubyte train-labels-idx1-ubyte t10k-images-idx3-ubyte t10k-labels-idx1-ubyte
 
-run: $(MAIN)
-	./$(MAIN)
+run: main
+	./main
 
-$(MAIN): $(OBJ)
+mnist: train_mnist data
+	./train_mnist
+
+main: main.o $(LIB)
 	$(CXX) $(CXXFLAGS) $^ -o $@ -lm
+
+train_mnist: train_mnist.o $(LIB)
+	$(CXX) $(CXXFLAGS) $^ -o $@ -lm
+
+data: $(addprefix data/,$(MNIST_FILES))
+
+data/%:
+	mkdir -p data
+	curl -sSfL $(MNIST_URL)/$*.gz | gunzip > $@.tmp && mv $@.tmp $@
 
 %.o: %.cpp $(HEADERS)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f *.o $(MAIN)
+	rm -f *.o main train_mnist
 
-.PHONY: run clean
+.PHONY: run mnist data clean
