@@ -1,21 +1,21 @@
-C_SOURCES = $(wildcard *.cpp)
+SOURCES = $(wildcard *.cpp)
 HEADERS = $(wildcard *.hpp)
-OBJ = ${C_SOURCES:.cpp=.o}
-CFLAGS = 
+OBJ = $(SOURCES:.cpp=.o)
+CXX = g++
+CXXFLAGS = -std=c++17 -Wall -Wextra
 
 MAIN = main
-CC = g++
-LINKER = ld
 
-run: ${MAIN}
-	./${MAIN}
+run: $(MAIN)
+	./$(MAIN)
 
-main: ${OBJ}
-	${CC} ${CFLAGS} $^ -o $@ -lm
+$(MAIN): $(OBJ)
+	$(CXX) $(CXXFLAGS) $^ -o $@ -lm
 
-# Generic rules
-%.o: %.c ${HEADERS}
-	${CC} ${CFLAGS} -c $< -o $@ -lm
+%.o: %.cpp $(HEADERS)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm *.o  ${MAIN}
+	rm -f *.o $(MAIN)
+
+.PHONY: run clean

@@ -6,7 +6,8 @@
 // hidden layer 3
 // output layer 1
 
-#include<bits/stdc++.h>
+#include <cstdlib>
+#include <iostream>
 #include "Matrix.hpp"
 #include "ops.hpp"
 #include "nn.hpp"
@@ -33,24 +34,33 @@ int main(){
 
 	NN* network= createNetwork(2, 3, 1, 0.4, 1);
 	cout<<"training starting"<<endl;
-	for(int j = 0; j<100; j++){
+	for(int j = 0; j<5000; j++){
 		for(int i = 0; i<inputs->rows; i++){
 			Matrix* m = createMatrix(2,1);
 			m->entries[0][0] = inputs->entries[i][0];
-			m->entries[0][1] = inputs->entries[i][1];
+			m->entries[1][0] = inputs->entries[i][1];
 			Matrix* o = createMatrix(1,1);
 			o->entries[0][0] = outputs->entries[i][0];
 			networkTrain(network, m, o);
+			matrixFree(m);
+			matrixFree(o);
 		}
 	}
-	
+
 	for(int i = 0; i<inputs->rows; i++){
 		Matrix* test = createMatrix(2,1);
 		test->entries[0][0] = inputs->entries[i][0];
 		test->entries[1][0] = inputs->entries[i][1];
 		Matrix* predict = networkPredict(network, test);
-		matrixPrint(predict);
+		cout<<test->entries[0][0]<<" XOR "<<test->entries[1][0]<<" = "<<outputs->entries[i][0]
+			<<", network says "<<predict->entries[0][0]<<endl;
 		matrixFree(test);
-	}	
-}
+		matrixFree(predict);
+	}
 
+	matrixFree(inputs);
+	matrixFree(outputs);
+	matrixFree(network->hiddenWeights);
+	matrixFree(network->outputWeights);
+	free(network);
+}
